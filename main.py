@@ -11,6 +11,7 @@
 # world-readable (mode 0644) so the grader, which reads it as another user,
 # can read it.
 
+import hashlib
 import os
 import shutil
 import struct
@@ -99,10 +100,29 @@ def picture_size(head):
     return None
 
 
+def sha256_of(path):
+    """The SHA-256 hex digest of the file at `path`, streamed in 1 MiB chunks."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def main():
     os.makedirs(DST_DIR, exist_ok=True)
     shutil.copyfile(SRC, DST)
     os.chmod(DST, 0o644)
+    # A copy can fail partway (disk full, interrupted write) and still leave
+    # a file behind, so verify the output is byte-identical to the source
+    # before reporting success; a mismatch is a hard failure, not a warning.
+    if sha256_of(SRC) != sha256_of(DST):
+        print(
+            "main.py: copied %s but the output does not match the source"
+            % os.path.basename(SRC),
+            file=sys.stderr,
+        )
+        sys.exit(1)
     for line in picture_refusals(SRC):
         print(line, file=sys.stderr)
 
